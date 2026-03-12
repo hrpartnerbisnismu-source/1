@@ -1,0 +1,93 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>Quiz Online + Auto Rekam</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.1/dist/supabase.min.js"></script>
+<style>
+  iframe, video { display:block; margin:10px 0; }
+</style>
+</head>
+<body>
+
+<h2>Quiz Online</h2>
+<p>Kamera akan merekam otomatis selama quiz.</p>
+
+<input type="text" id="nama" placeholder="Masukkan Nama / ID Peserta" />
+<video id="video" autoplay muted width="400"></video>
+
+<div id="quiz">
+  <p>1. Siap untuk memulai quiz?</p>
+  <button onclick="startQuiz()">Mulai Quiz</button>
+</div>
+
+<script>
+const supabaseUrl = "https://welbitbzzewfndvoiotx.supabase.co";
+const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndlbGJpdGJ6emV3Zm5kdm9pb3R4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMyNzU4MTgsImV4cCI6MjA4ODg1MTgxOH0.sBuAFO-1sHW9dJC5WWCWLPdnY9hrlrJl1In6OeNA94w";
+const supabase = supabase.createClient(supabaseUrl, supabaseKey);
+const bucketName = "quiz-videos";
+
+let recorder;
+let chunks = [];
+
+// Mulai kamera & rekaman otomatis
+async function startCamera() {
+  const stream = await navigator.mediaDevices.getUserMedia({video:true, audio:true});
+  document.getElementById("video").srcObject = stream;
+
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = e => chunks.push(e.data);
+  recorder.start();
+  console.log("Rekaman otomatis dimulai");
+}
+
+// Upload video ke Supabase
+async function uploadVideo() {
+  if(!recorder || chunks.length===0) return;
+
+  const blob = new Blob(chunks, {type:"video/webm"});
+  const namaPeserta = document.getElementById("nama").value || "peserta";
+  const fileName = namaPeserta + "_" + Date.now() + ".webm";
+
+  const { data, error } = await supabase.storage.from(bucketName).upload(fileName, blob);
+  if(error) console.error("Upload gagal:", error.message);
+  else console.log("Video berhasil diupload");
+}
+
+// Fungsi quiz
+function startQuiz() {
+  const nama = document.getElementById("nama").value;
+  if(!nama){
+    alert("Masukkan Nama / ID Peserta dulu");
+    return;
+  }
+
+  document.getElementById("quiz").innerHTML = `
+    <p>1. Pertanyaan contoh: 2+2 = ?</p>
+    <input type="text" id="q1">
+    <button onclick="submitQuiz()">Submit</button>
+  `;
+}
+
+// Submit quiz & stop rekaman
+function submitQuiz() {
+  const jawaban = document.getElementById("q1").value;
+  console.log("Jawaban peserta:", jawaban);
+
+  // Stop rekaman & upload
+  recorder.stop();
+  recorder.onstop = uploadVideo;
+
+  document.getElementById("quiz").innerHTML = "<p>Quiz selesai. Terima kasih!</p>";
+}
+
+// Mulai kamera saat halaman load
+window.addEventListener("load", async () => {
+  const nama = prompt("Masukkan Nama / ID Peserta:");
+  document.getElementById("nama").value = nama || "peserta";
+  await startCamera();
+});
+</script>
+
+</body>
+</html>
